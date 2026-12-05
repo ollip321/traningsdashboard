@@ -123,7 +123,9 @@ def merge_daily(raw):
 
     # Välj bästa källa per parameter (Fitbit Air bärs dygnet runt -> föredras för sömn/HRV/vilopuls)
     for r in days.values():
-        r["rhr"] = r.get("rhr_fitbit") or r.get("rhr_garmin")
+        # Bara Fitbit Air: Garmins "vilopuls" mäts dagtid när klockan inte bärs på natten och blir
+        # i snitt ~30 slag för hög. Dagar utan Fitbit-värde använder rest_hr från inställningarna.
+        r["rhr"] = r.get("rhr_fitbit")
         r["hrv"] = r.get("hrv_fitbit") or r.get("hrv_garmin")
         if r.get("sleep_fitbit"):
             r["sleep"], r["deep"], r["rem"], r["light"] = (r["sleep_fitbit"], r.get("deep_fitbit"),
