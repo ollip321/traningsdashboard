@@ -308,6 +308,11 @@ class GoogleHealth:
         f = f'daily_sleep_temperature_derivations.date >= "{start}" AND daily_sleep_temperature_derivations.date < "{end + timedelta(days=1)}"'
         return self._list("daily-sleep-temperature-derivations", f, 1000)
 
+    def heart_rate(self, start_iso, end_iso):
+        """Pulsmätningar mellan två tidpunkter (RFC 3339, UTC)."""
+        f = f'heart_rate.sample_time.physical_time >= "{start_iso}" AND heart_rate.sample_time.physical_time < "{end_iso}"'
+        return self._list("heart-rate", f, 10000)
+
     def sleep(self, start, end):
         f = f'sleep.interval.civil_end_time >= "{start}" AND sleep.interval.civil_end_time < "{end + timedelta(days=1)}"'
         return self._list("sleep", f, 25)

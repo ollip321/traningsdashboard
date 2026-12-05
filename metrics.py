@@ -20,6 +20,16 @@ def gdate(obj):
     return date(obj["year"], obj["month"], obj["day"])
 
 
+def local_dt(iso, offset):
+    off = int(float(str(offset or "0s").rstrip("s") or 0))
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).replace(tzinfo=None) + timedelta(seconds=off)
+
+
+def clock_min(dt):
+    """Minuter efter 18:00, så att läggtider runt midnatt hamnar i följd (22:30 = 270, 00:30 = 390)."""
+    return ((dt.hour - 18) % 24) * 60 + dt.minute
+
+
 def sleep_wake_date(interval):
     """Lokalt datum då man vaknade: civilEndTime om det finns, annars endTime + endUtcOffset."""
     civ = (interval.get("civilEndTime") or {}).get("date")
@@ -31,6 +41,11 @@ def sleep_wake_date(interval):
     off = int(float(str(interval.get("endUtcOffset", "0s")).rstrip("s") or 0))
     t = datetime.fromisoformat(end.replace("Z", "+00:00")) + timedelta(seconds=off)
     return t.date()
+
+
+def iv_ok(v):
+    iv = v.get("interval") or {}
+    return bool(iv.get("startTime") and iv.get("endTime"))
 
 
 def num(x):
@@ -115,11 +130,26 @@ def merge_daily(raw):
         if not wake or summ.get("minutesAsleep") is None:
             continue
         r = row(wake)
+        if meta.get("mainSleep", True) and iv_ok(v):
+            iv = v["interval"]
+            r["bed_min"] = clock_min(local_dt(iv["startTime"], iv.get("startUtcOffset")))
+            r["wake_min"] = clock_min(local_dt(iv["endTime"], iv.get("endUtcOffset")))
+            inbed = num(summ.get("minutesInSleepPeriod"))
+            if inbed:
+                r["efficiency"] = round(100 * num(summ["minutesAsleep"]) / inbed, 1)
         r["sleep_fitbit"] = (r.get("sleep_fitbit") or 0) + num(summ["minutesAsleep"])
         for st in summ.get("stagesSummary") or []:
             key = {"DEEP": "deep_fitbit", "REM": "rem_fitbit", "LIGHT": "light_fitbit"}.get(st.get("type"))
             if key:
                 r[key] = (r.get(key) or 0) + (num(st.get("minutes")) or 0)
+
+    for p in raw.get("gh_sleep_hr", []):
+        try:
+            w = local_dt(p["end"], p.get("endUtcOffset")).date()
+        except (KeyError, ValueError):
+            continue
+        r = row(w)
+        r["sleep_hr"], r["sleep_hr_low"] = p.get("avg"), p.get("low")
 
     # Välj bästa källa per parameter (Fitbit Air bärs dygnet runt -> föredras för sömn/HRV/vilopuls)
     for r in days.values():
@@ -221,7 +251,18 @@ def recovery_series(days, start, end):
         sl7, sl60 = roll("sleep", 7), roll("sleep", 60)
         r = {"date": k, "hrv": get(k, "hrv"), "rhr": get(k, "rhr"), "sleep": get(k, "sleep"),
              "deep": get(k, "deep"), "rem": get(k, "rem"), "light": get(k, "light"),
-             "resp": get(k, "resp"), "temp_dev": get(k, "temp_dev"), "vo2max": get(k, "vo2max")}
+             "resp": get(k, "resp"), "temp_dev": get(k, "temp_dev"), "vo2max": get(k, "vo2max"),
+             "sleep_hr": get(k, "sleep_hr"), "sleep_hr_low": get(k, "sleep_hr_low"),
+             "bed": get(k, "bed_min"), "wake": get(k, "wake_min"), "eff": get(k, "efficiency")}
+        sh7, sh60 = roll("sleep_hr", 7), roll("sleep_hr", 60)
+        if len(sh7) >= 3 and len(sh60) >= 14:
+            r["sleep_hr7"] = round(mean(sh7), 1)
+            r["sleep_hr_base"] = round(mean(sh60), 1)
+        b14 = roll("bed_min", 14)
+        w14 = roll("wake_min", 14)
+        if len(b14) >= 7:
+            r["bed14"], r["bed_sd"] = round(mean(b14)), round(sd(b14) or 0)
+            r["wake14"], r["wake_sd"] = round(mean(w14)), round(sd(w14) or 0)
         # HRV enligt Plews m.fl.: 7-dagars snitt av ln(RMSSD) mot normalintervall (60 d, ±0,5 SD)
         if len(hrv7) >= 3 and len(hrv60) >= 14:
             m, s = mean(hrv60), sd(hrv60)
@@ -312,6 +353,48 @@ def predictions(acts, recovery, today):
     return {"rows": rows, "vo2max": vo2, "trend": trend}
 
 
+def sleep_insights(recovery, acts, days=90):
+    """Enkla jämförelser i din egen data. Visas bara när det finns tillräckligt många nätter."""
+    rec = [r for r in recovery[-days:] if r.get("sleep")]
+    out = []
+    def cmp(label, a, b, field, unit, fmt="{:.0f}", nmin=6):
+        va = [x[field] for x in a if x.get(field) is not None]
+        vb = [x[field] for x in b if x.get(field) is not None]
+        if len(va) >= nmin and len(vb) >= nmin:
+            out.append({"text": label, "a": fmt.format(mean(va)), "b": fmt.format(mean(vb)),
+                        "unit": unit, "na": len(va), "nb": len(vb)})
+    by = {r["date"]: r for r in recovery}
+    nxt = lambda r: by.get((d(r["date"]) + timedelta(days=1)).isoformat())
+    # Läggtid: före eller efter din median
+    beds = sorted(r["bed"] for r in rec if r.get("bed") is not None)
+    if len(beds) >= 14:
+        med = beds[len(beds) // 2]
+        early = [r for r in rec if r.get("bed") is not None and r["bed"] <= med]
+        late = [r for r in rec if r.get("bed") is not None and r["bed"] > med]
+        cmp(f"Sömnlängd när du lägger dig före / efter {clock_str(med)}", early, late, "sleep", "min")
+        cmp(f"HRV efter tidig / sen läggning (median {clock_str(med)})", early, late, "hrv", "ms")
+        cmp("Sömnpuls efter tidig / sen läggning", early, late, "sleep_hr", "slag/min", "{:.1f}")
+    # Träningsdag eller inte
+    run_days = {a["date"] for a in acts if a["run"]}
+    trained = [nxt(r) for r in rec if r["date"] in run_days and nxt(r)]
+    rest = [nxt(r) for r in rec if r["date"] not in run_days and nxt(r)]
+    cmp("Sömnlängd natten efter löppass / vilodag", trained, rest, "sleep", "min", nmin=4)
+    cmp("Sömnpuls natten efter löppass / vilodag", trained, rest, "sleep_hr", "slag/min", "{:.1f}", nmin=4)
+    # Helg mot vardag (vaknar fre/lör/sön = natt efter fre/lör)
+    wk = [r for r in rec if d(r["date"]).weekday() < 5]
+    we = [r for r in rec if d(r["date"]).weekday() >= 5]
+    cmp("Läggtid vardag / helg", wk, we, "bed", "", "{}")
+    for o in out:
+        if o["unit"] == "" and o["text"].startswith("Läggtid"):
+            o["a"], o["b"] = clock_str(float(o["a"])), clock_str(float(o["b"]))
+    return out
+
+
+def clock_str(minutes_after_18):
+    t = (18 * 60 + int(round(minutes_after_18))) % (24 * 60)
+    return f"{t // 60:02d}:{t % 60:02d}"
+
+
 def weekly_km(acts):
     weeks = {}
     for a in acts:
@@ -340,6 +423,7 @@ def compute(raw, cfg, today=None):
         "today": today.isoformat(), "max_hr": max_hr,
         "load": load, "recovery": rec, "activities": acts[-60:][::-1],
         "weeks": weekly_km(acts), "pred": predictions(acts, rec, today),
+        "sleep_insights": sleep_insights(rec, acts),
         "sources": {"garmin": bool(raw.get("garmin_activities") or raw.get("garmin_daily")),
                     "fitbit": bool(raw.get("gh_hrv") or raw.get("gh_sleep") or raw.get("gh_rhr"))},
     }

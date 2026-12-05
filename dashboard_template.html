@@ -125,6 +125,23 @@
       <p class="hint">HRV, vilopuls och sömn jämfört med din baslinje. 60 = normalt. Inte ett validerat mått.</p>
       <div class="chart"><canvas id="cReady"></canvas></div>
     </div>
+    <div class="card">
+      <h3>Sömnpuls</h3>
+      <p class="hint">Snittpuls medan du sover (linje) och nattens lägsta nivå (punkter). Stiger ofta före vilopulsen vid trötthet, sjukdom eller alkohol.</p>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Snitt under sömn</span><span><i style="background:var(--neutral);height:6px;width:6px;border-radius:50%"></i>Lägsta (5:e percentilen)</span><span><i style="background:var(--ink2)"></i>60-dagars baslinje</span></div>
+      <div class="chart"><canvas id="cSleepHr"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Sömnrytm</h3>
+      <p class="hint">När du somnade och vaknade. Jämna tider är en av de starkaste vanorna för bra sömn, och tiderna mäter klockan bättre än sömnstadierna.</p>
+      <div class="legend"><span><i style="background:var(--s7)"></i>Somnade</span><span><i style="background:var(--s2)"></i>Vaknade</span></div>
+      <div class="chart"><canvas id="cRhythm"></canvas></div>
+    </div>
+    <div class="card" style="grid-column:1/-1">
+      <h3>Sömninsikter ur din egen data</h3>
+      <p class="hint">Enkla jämförelser, senaste 90 dagarna. n = antal nätter. Det här är samband, inte bevis för orsak.</p>
+      <table id="sleepInsights"></table>
+    </div>
   </div>
 
   <h2>Löpning och loppprognoser</h2>
@@ -179,6 +196,7 @@ function statusFor(kind, v) {
   if (kind === "tsb") return v < -30 ? ["crit","Hög trötthet"] : v < -10 ? ["serious","Uppbyggnad"] : v <= 25 ? ["good","Bra form"] : ["warn","Avträning?"];
   if (kind === "acwr") return v > 1.5 ? ["crit","Snabb ökning"] : v > 1.3 ? ["serious","Över intervallet"] : v >= 0.8 ? ["good","Inom intervallet"] : ["warn","Låg belastning"];
   if (kind === "ready") return v >= 55 ? ["good","Normalt eller bättre"] : v >= 40 ? ["warn","Något under"] : ["crit","Tydligt under"];
+  if (kind === "rhythm") return v <= 30 ? ["good","Jämn rytm"] : v <= 60 ? ["warn","Ganska ojämn"] : ["serious","Ojämn rytm"];
   if (kind === "hrv") return v === 0 ? ["good","Inom normal"] : v < 0 ? ["serious","Under normal"] : ["warn","Över normal"];
 }
 const icons = {good: "✓", warn: "!", serious: "▲", crit: "✕"};
@@ -198,6 +216,11 @@ const lh = last(R, "hrv7");
 tile("HRV, 7 d", lh ? `${nf(lh.hrv7)} ms` : "–", lh ? `Normal: ${nf(lh.hrv_lo)}–${nf(lh.hrv_hi)} ms` : "Ingen HRV-data",
      lh && statusFor("hrv", lh.hrv7 < lh.hrv_lo ? -1 : lh.hrv7 > lh.hrv_hi ? 1 : 0));
 const lrh = last(R, "rhr7"); tile("Vilopuls, 7 d", lrh ? `${nf(lrh.rhr7, 1)}` : "–", lrh ? `Baslinje ${nf(lrh.rhr_base, 1)} slag/min` : "");
+const fmtClock = m => { if (m == null) return "–"; const t = (18*60 + Math.round(m)) % 1440; return `${String(Math.floor(t/60)).padStart(2,"0")}:${String(t%60).padStart(2,"0")}`; };
+const lsh = last(R, "sleep_hr");
+tile("Sömnpuls i natt", lsh ? `${nf(lsh.sleep_hr, 0)}` : "–", lsh && lsh.sleep_hr_base ? `Baslinje ${nf(lsh.sleep_hr_base, 1)} · lägst ${nf(lsh.sleep_hr_low, 0)}` : "Kommer efter nästa synk");
+const lb = last(R, "bed14");
+tile("Sömnrytm, 14 d", lb ? `${fmtClock(lb.bed14)}–${fmtClock(lb.wake14)}` : "–", lb ? `Varierar ±${lb.bed_sd} min (läggtid) / ±${lb.wake_sd} min (uppvakning)` : "", lb && statusFor("rhythm", Math.max(lb.bed_sd, lb.wake_sd)));
 const ls = last(R, "sleep"); tile("Sömn i natt", ls ? fmtMin(ls.sleep) : "–", ls && ls.sleep7 ? `7-dagarssnitt ${fmtMin(ls.sleep7)}` : "");
 const mar = DATA.pred.rows.find(r => r.dist === 42195);
 tile("Maratonprognos", mar ? fmtTime(mar.riegel ?? mar.daniels) : "–", DATA.pred.vo2max ? `VO2max ${nf(DATA.pred.vo2max, 1)}` : "");
@@ -212,6 +235,15 @@ tile("Maratonprognos", mar ? fmtTime(mar.riegel ?? mar.daniels) : "–", DATA.pr
       const td = document.createElement("td"); td.textContent = v; if (i > 0 && i < 4) td.className = "n"; tr.appendChild(td); });
     t.appendChild(tr);
   }
+  const si = document.getElementById("sleepInsights");
+  si.innerHTML = `<tr><th>Jämförelse</th><th class="n">Första</th><th class="n">Andra</th><th class="n">n</th></tr>`;
+  for (const x of (DATA.sleep_insights || [])) {
+    const tr = document.createElement("tr");
+    const u = x.unit ? " " + x.unit : "";
+    [x.text, x.a + u, x.b + u, `${x.na} / ${x.nb}`].forEach((v, i) => { const td = document.createElement("td"); td.textContent = v; if (i) td.className = "n"; tr.appendChild(td); });
+    si.appendChild(tr);
+  }
+  if (!(DATA.sleep_insights || []).length) si.insertAdjacentHTML("afterend", '<div class="empty">Behöver fler nätter med data.</div>');
   const a = document.getElementById("actTable");
   a.innerHTML = `<tr><th>Datum</th><th>Pass</th><th class="n">km</th><th class="n">min</th><th class="n">Puls</th><th class="n">TRIMP</th></tr>`;
   for (const r of DATA.activities) {
@@ -280,6 +312,16 @@ function render(days) {
   make("cReady", { type: "line", data: { labels: dr, datasets: [line("Beredskap", r.map(x => x.readiness), S1, { fill: { target: { value: 60 }, above: BAND, below: "rgba(241,138,89,0.18)" } })] },
     options: { scales: scales({ min: 0, max: 100 }) } });
 
+  make("cSleepHr", { type: "line", data: { labels: dr, datasets: [
+      line("Lägsta", r.map(x => x.sleep_hr_low), NEU, { showLine: false, pointRadius: 2, pointHoverRadius: 4 }),
+      line("Snitt under sömn", r.map(x => x.sleep_hr), S1),
+      line("Baslinje 60 d", r.map(x => x.sleep_hr_base), css("--ink2"), { borderWidth: 1.5, borderDash: [4, 4] })] },
+    options: { scales: scales({ title: { display: true, text: "slag/min" } }) } });
+  make("cRhythm", { type: "line", data: { labels: dr, datasets: [
+      line("Somnade", r.map(x => x.bed), S7, { pointRadius: 2 }),
+      line("Vaknade", r.map(x => x.wake), S2, { pointRadius: 2 })] },
+    options: { scales: scales({ ticks: { callback: v => fmtClock(v), stepSize: 120, maxTicksLimit: 8 } }),
+      plugins: { tooltip: { callbacks: { label: i => ` ${i.dataset.label}: ${fmtClock(i.raw)}` } } } } });
   const pt = DATA.pred.trend.filter(x => x.date > c);
   make("cPred", { type: "line", data: { labels: pt.map(x => x.date), datasets: [line("Riegel", pt.map(x => x.riegel), S1), line("Daniels", pt.map(x => x.daniels), S2)] },
     options: { scales: scales({ reverse: true, ticks: { callback: v => fmtTime(v), maxTicksLimit: 5 } }),

@@ -49,6 +49,7 @@ KEYS = {
     "gh_rhr": lambda x: _gkey(x, "dailyRestingHeartRate"),
     "gh_resp": lambda x: _gkey(x, "dailyRespiratoryRate"),
     "gh_temp": lambda x: _gkey(x, "dailySleepTemperatureDerivations"),
+    "gh_sleep_hr": lambda x: x.get("name"),
     "gh_sleep": lambda x: x.get("name") or (x.get("sleep") or {}).get("interval", {}).get("startTime"),
 }
 
@@ -125,6 +126,7 @@ def sync(days):
         merge(raw, "gh_sleep", step("sömn", lambda: h.sleep(start, end)))
         merge(raw, "gh_resp", step("andningsfrekvens", lambda: h.daily_respiratory_rate(start, end)))
         merge(raw, "gh_temp", step("hudtemperatur", lambda: h.sleep_temperature(start, end)))
+        merge(raw, "gh_sleep_hr", step("sömnpuls", lambda: sleep_heart_rates(h, raw)))
     else:
         print("Google Health: inget client_id i config.json – hoppar över")
 
@@ -132,6 +134,31 @@ def sync(days):
     print("Sparat totalt: " + ", ".join(f"{k} {len(raw.get(k, []))}" for k in KEYS))
     save_raw(raw)
     print("Sparat i data/raw.json")
+
+
+def sleep_heart_rates(h, raw, max_nights=120):
+    """Snitt- och lågpuls under varje huvudsömn som inte redan är beräknad."""
+    done = {x["name"] for x in raw.get("gh_sleep_hr", [])}
+    cutoff = (date.today() - timedelta(days=max_nights)).isoformat()
+    out = []
+    for p in raw.get("gh_sleep", []):
+        v = p.get("sleep") or {}
+        iv = v.get("interval") or {}
+        name = p.get("name")
+        if not name or name in done or (v.get("metadata") or {}).get("nap"):
+            continue
+        if not iv.get("startTime") or iv["startTime"][:10] < cutoff:
+            continue
+        pts = h.heart_rate(iv["startTime"], iv["endTime"])
+        bpm = sorted(float(x["heartRate"]["beatsPerMinute"]) for x in pts
+                     if (x.get("heartRate") or {}).get("beatsPerMinute"))
+        if len(bpm) < 30:
+            continue
+        out.append({"name": name, "start": iv["startTime"], "end": iv["endTime"],
+                    "endUtcOffset": iv.get("endUtcOffset", "0s"), "n": len(bpm),
+                    "avg": round(sum(bpm) / len(bpm), 1),
+                    "low": bpm[max(0, int(len(bpm) * 0.05) - 1)]})  # 5:e percentilen, robust mot enstaka dippar
+    return out
 
 
 def build(raw, cfg, today=None, demo=False, open_browser=True):
