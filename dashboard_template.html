@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Träningsdashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s7: #6a4ce2;
+    --band: rgba(37,125,224,0.10); --neutral: #9c9c9c;
+    --good: #0aac23; --warn: #fbb315; --serious: #f18a59; --crit: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s7: #9887ef;
+      --band: rgba(51,140,237,0.16); --neutral: #6f6f6f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  .meta { color: var(--ink2); font-size: 13px; }
+  .demo { background: var(--warn); color: #0b0b0b; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 12px; margin-left: 8px; }
+  .range { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .range button { border: 0; background: none; color: var(--ink2); padding: 6px 12px; font: inherit; cursor: pointer; }
+  .range button.on { background: var(--band); color: var(--ink); font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .tile .lbl { color: var(--ink2); font-size: 12px; }
+  .tile .val { font-size: 28px; font-weight: 650; margin: 2px 0; }
+  .tile .sub { font-size: 12px; color: var(--ink2); }
+  .status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  h2 { font-size: 15px; margin: 26px 0 10px; font-weight: 650; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px 10px; min-width: 0; }
+  .card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .card p.hint { margin: 2px 0 8px; color: var(--ink2); font-size: 12px; }
+  .chart { position: relative; height: 230px; }
+  .chart.short { height: 150px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--ink2); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin: 0 0 6px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  .legend i.box { height: 10px; width: 10px; border-radius: 2px; }
+  .empty { color: var(--ink2); font-size: 13px; padding: 30px 0; text-align: center; }
+  details { margin-top: 30px; color: var(--ink2); font-size: 13px; }
+  details p { margin: 6px 0; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Träningsdashboard <span id="demo"></span></h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="range" id="range">
+      <button data-d="42">6 v</button><button data-d="90" class="on">3 mån</button>
+      <button data-d="180">6 mån</button><button data-d="365">1 år</button><button data-d="100000">Allt</button>
+    </div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Träningsbelastning</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Fitness och trötthet</h3>
+      <p class="hint">Exponentiellt viktade medel av daglig TRIMP: kronisk (42 d) och akut (7 d) belastning.</p>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Fitness (CTL)</span><span><i style="background:var(--s2)"></i>Trötthet (ATL)</span></div>
+      <div class="chart"><canvas id="cFit"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Form (TSB = CTL − ATL)</h3>
+      <p class="hint">Negativt = du bygger belastning. Runt +5 till +25 = utvilad inför lopp.</p>
+      <div class="chart"><canvas id="cForm"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Daglig belastning (TRIMP)</h3>
+      <p class="hint">Banisters TRIMP per dag, alla aktiviteter.</p>
+      <div class="chart"><canvas id="cLoad"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Akut:kronisk kvot (ACWR)</h3>
+      <p class="hint">7 dagars belastning / snitt per vecka senaste 28 d. Skuggat: 0,8–1,3.</p>
+      <div class="chart"><canvas id="cAcwr"></canvas></div>
+    </div>
+  </div>
+
+  <h2>Återhämtning och sömn</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>HRV (7-dagarssnitt)</h3>
+      <p class="hint">Skuggat område = ditt normalintervall (60 d, ±0,5 SD av ln RMSSD).</p>
+      <div class="legend"><span><i style="background:var(--s1)"></i>7-dagarssnitt</span><span><i class="box" style="background:var(--band)"></i>Normalintervall</span><span><i style="background:var(--neutral);height:6px;width:6px;border-radius:50%"></i>Enskild natt</span></div>
+      <div class="chart"><canvas id="cHrv"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Vilopuls</h3>
+      <p class="hint">Punkter = enskilda dagar, linje = 7-dagarssnitt, streckat = 60-dagars baslinje.</p>
+      <div class="chart"><canvas id="cRhr"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Sömn per natt</h3>
+      <p class="hint">Minuter i varje sömnstadium.</p>
+      <div class="legend"><span><i class="box" style="background:var(--s1)"></i>Djup</span><span><i class="box" style="background:var(--s7)"></i>REM</span><span><i class="box" style="background:var(--s3)"></i>Lätt</span></div>
+      <div class="chart"><canvas id="cSleep"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Beredskap (egen sammanvägning)</h3>
+      <p class="hint">HRV, vilopuls och sömn jämfört med din baslinje. 60 = normalt. Inte ett validerat mått.</p>
+      <div class="chart"><canvas id="cReady"></canvas></div>
+    </div>
+  </div>
+
+  <h2>Löpning och loppprognoser</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Prognoser</h3>
+      <p class="hint">Riegel (T₂ = T₁·(D₂/D₁)^1,06) från bästa insats senaste 90 d, och Daniels VDOT från klockans VO2max.</p>
+      <table id="predTable"></table>
+    </div>
+    <div class="card">
+      <h3>Maratonprognos över tid</h3>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Riegel (bästa insatser)</span><span><i style="background:var(--s2)"></i>Daniels (VO2max)</span></div>
+      <div class="chart"><canvas id="cPred"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Löpkilometer per vecka</h3>
+      <div class="chart"><canvas id="cKm"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Senaste aktiviteter</h3>
+      <div style="max-height:260px;overflow:auto"><table id="actTable"></table></div>
+    </div>
+  </div>
+
+  <details>
+    <summary>Om beräkningarna</summary>
+    <p><b>TRIMP</b> (Banister 1991): minuter × HRr × 0,64·e^(1,92·HRr) för män (0,86·e^(1,67·HRr) för kvinnor), där HRr = (snittpuls − vilopuls)/(maxpuls − vilopuls). Vilopulsen tas från samma dag.</p>
+    <p><b>CTL/ATL/TSB</b> är Banisters impuls-respons-modell i den förenklade form som TrainingPeaks populariserade (tidskonstanter 42 och 7 dagar).</p>
+    <p><b>ACWR</b> används ofta i skadeprevention men är omdiskuterat: kopplingen mellan kvoten och skaderisk är statistiskt svag och kritiserad (t.ex. Impellizzeri m.fl. 2020). Se det som en trendindikator, inte en riskmätare.</p>
+    <p><b>HRV-trend</b> följer Plews m.fl.: rullande 7-dagars ln(RMSSD) jämfört med ett individuellt normalintervall, vilket är stabilare än enskilda nätter.</p>
+    <p><b>Prognoser</b>: Riegel tenderar att vara för optimistisk på maraton om veckovolymen är låg. Daniels-prognosen bygger på klockans VO2max-uppskattning, så den är bara så bra som den.</p>
+  </details>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmtTime = s => { if (s == null) return "–"; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? `${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}` : `${m}:${String(x).padStart(2,"0")}`; };
+const fmtPace = (s, d) => { const p = s / (d/1000); return `${Math.floor(p/60)}:${String(Math.round(p%60)).padStart(2,"0")} /km`; };
+const fmtMin = m => m == null ? "–" : `${Math.floor(m/60)} h ${String(Math.round(m%60)).padStart(2,"0")} min`;
+const nf = (v, d=0) => v == null ? "–" : v.toLocaleString("sv-SE", {minimumFractionDigits: d, maximumFractionDigits: d});
+const last = (arr, f) => { for (let i = arr.length - 1; i >= 0; i--) if (arr[i][f] != null) return arr[i]; return null; };
+
+document.getElementById("meta").textContent =
+  `Uppdaterad ${DATA.generated} · Källor: ${[DATA.sources.garmin && "Garmin", DATA.sources.fitbit && "Fitbit Air (Google Health)"].filter(Boolean).join(" + ") || "–"} · Maxpuls ${DATA.max_hr}`;
+if (DATA.demo) document.getElementById("demo").innerHTML = '<span class="demo">DEMO – påhittad data</span>';
+
+// ---------- Tiles ----------
+function statusFor(kind, v) {
+  if (v == null) return null;
+  if (kind === "tsb") return v < -30 ? ["crit","Hög trötthet"] : v < -10 ? ["serious","Uppbyggnad"] : v <= 25 ? ["good","Bra form"] : ["warn","Avträning?"];
+  if (kind === "acwr") return v > 1.5 ? ["crit","Snabb ökning"] : v > 1.3 ? ["serious","Över intervallet"] : v >= 0.8 ? ["good","Inom intervallet"] : ["warn","Låg belastning"];
+  if (kind === "ready") return v >= 55 ? ["good","Normalt eller bättre"] : v >= 40 ? ["warn","Något under"] : ["crit","Tydligt under"];
+  if (kind === "hrv") return v === 0 ? ["good","Inom normal"] : v < 0 ? ["serious","Under normal"] : ["warn","Över normal"];
+}
+const icons = {good: "✓", warn: "!", serious: "▲", crit: "✕"};
+function tile(lbl, val, sub, st) {
+  const el = document.createElement("div"); el.className = "tile";
+  const s = st ? `<span class="status"><span class="dot" style="background:var(--${st[0]})"></span>${icons[st[0]]} ${st[1]}</span>` : "";
+  el.innerHTML = `<div class="lbl"></div><div class="val"></div><div class="sub"></div>${s}`;
+  el.querySelector(".lbl").textContent = lbl; el.querySelector(".val").textContent = val; el.querySelector(".sub").textContent = sub || "";
+  document.getElementById("tiles").appendChild(el);
+}
+const L = DATA.load, R = DATA.recovery;
+const lt = L[L.length - 1] || {};
+tile("Form (TSB)", nf(lt.tsb), `Fitness ${nf(lt.ctl)} · Trötthet ${nf(lt.atl)}`, statusFor("tsb", lt.tsb));
+const la = last(L, "acwr"); tile("ACWR", la ? nf(la.acwr, 2) : "–", "Akut:kronisk kvot", la && statusFor("acwr", la.acwr));
+const lr = last(R, "readiness"); tile("Beredskap", lr ? lr.readiness : "–", lr ? `per ${lr.date}` : "Behöver ~2 veckors data", lr && statusFor("ready", lr.readiness));
+const lh = last(R, "hrv7");
+tile("HRV, 7 d", lh ? `${nf(lh.hrv7)} ms` : "–", lh ? `Normal: ${nf(lh.hrv_lo)}–${nf(lh.hrv_hi)} ms` : "Ingen HRV-data",
+     lh && statusFor("hrv", lh.hrv7 < lh.hrv_lo ? -1 : lh.hrv7 > lh.hrv_hi ? 1 : 0));
+const lrh = last(R, "rhr7"); tile("Vilopuls, 7 d", lrh ? `${nf(lrh.rhr7, 1)}` : "–", lrh ? `Baslinje ${nf(lrh.rhr_base, 1)} slag/min` : "");
+const ls = last(R, "sleep"); tile("Sömn i natt", ls ? fmtMin(ls.sleep) : "–", ls && ls.sleep7 ? `7-dagarssnitt ${fmtMin(ls.sleep7)}` : "");
+const mar = DATA.pred.rows.find(r => r.dist === 42195);
+tile("Maratonprognos", mar ? fmtTime(mar.riegel ?? mar.daniels) : "–", DATA.pred.vo2max ? `VO2max ${nf(DATA.pred.vo2max, 1)}` : "");
+
+// ---------- Tables ----------
+(function () {
+  const t = document.getElementById("predTable");
+  t.innerHTML = `<tr><th>Distans</th><th class="n">Riegel</th><th class="n">Tempo</th><th class="n">Daniels</th><th>Baserat på</th></tr>`;
+  for (const r of DATA.pred.rows) {
+    const tr = document.createElement("tr");
+    [r.label, fmtTime(r.riegel), r.riegel ? fmtPace(r.riegel, r.dist) : "–", fmtTime(r.daniels), r.basis || "–"].forEach((v, i) => {
+      const td = document.createElement("td"); td.textContent = v; if (i > 0 && i < 4) td.className = "n"; tr.appendChild(td); });
+    t.appendChild(tr);
+  }
+  const a = document.getElementById("actTable");
+  a.innerHTML = `<tr><th>Datum</th><th>Pass</th><th class="n">km</th><th class="n">min</th><th class="n">Puls</th><th class="n">TRIMP</th></tr>`;
+  for (const r of DATA.activities) {
+    const tr = document.createElement("tr");
+    [r.date, r.name, r.km ? nf(r.km, 1) : "–", nf(r.min), r.avg_hr ?? "–", nf(r.trimp)].forEach((v, i) => {
+      const td = document.createElement("td"); td.textContent = v; if (i > 1) td.className = "n"; tr.appendChild(td); });
+    a.appendChild(tr);
+  }
+  if (!DATA.activities.length) a.insertAdjacentHTML("afterend", '<div class="empty">Inga aktiviteter än.</div>');
+})();
+
+// ---------- Charts ----------
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+Chart.defaults.font.size = 11;
+Chart.defaults.color = css("--ink2");
+Chart.defaults.animation = false;
+Chart.defaults.maintainAspectRatio = false;
+Chart.defaults.plugins.legend.display = false;
+Object.assign(Chart.defaults.plugins.tooltip, {
+  mode: "index", intersect: false, backgroundColor: css("--surface"), titleColor: css("--ink"), bodyColor: css("--ink"),
+  borderColor: css("--axis"), borderWidth: 1, padding: 10, boxWidth: 10, boxHeight: 3, usePointStyle: false,
+});
+const scales = (yOpts = {}) => ({
+  x: { type: "category", grid: { display: false }, border: { color: css("--axis") },
+       ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 7, callback(v) { const s = this.getLabelForValue(v); return s.slice(5); } } },
+  y: Object.assign({ grid: { color: css("--grid") }, border: { display: false }, ticks: { maxTicksLimit: 5 } }, yOpts),
+});
+const line = (label, data, color, extra = {}) => Object.assign({ label, data, borderColor: color, backgroundColor: color,
+  borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.25, spanGaps: true }, extra);
+const charts = {};
+function make(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
+
+function render(days) {
+  const cut = new Date(DATA.today); cut.setDate(cut.getDate() - days);
+  const c = cut.toISOString().slice(0, 10);
+  const l = L.filter(r => r.date > c), r = R.filter(x => x.date > c);
+  const dl = l.map(x => x.date), dr = r.map(x => x.date);
+  const S1 = css("--s1"), S2 = css("--s2"), S3 = css("--s3"), S7 = css("--s7"), NEU = css("--neutral"), BAND = css("--band");
+
+  make("cFit", { type: "line", data: { labels: dl, datasets: [line("Fitness (CTL)", l.map(x => x.ctl), S1), line("Trötthet (ATL)", l.map(x => x.atl), S2)] }, options: { scales: scales({ beginAtZero: true }) } });
+  make("cForm", { type: "line", data: { labels: dl, datasets: [line("Form (TSB)", l.map(x => x.tsb), S1, { fill: { target: { value: 0 }, above: BAND, below: "rgba(241,138,89,0.18)" } })] },
+    options: { scales: scales({ grid: { color: ctx => ctx.tick.value === 0 ? css("--axis") : css("--grid") } }) } });
+  make("cLoad", { type: "bar", data: { labels: dl, datasets: [{ label: "TRIMP", data: l.map(x => x.load || null), backgroundColor: S1, borderRadius: { topLeft: 3, topRight: 3 }, borderSkipped: "bottom", maxBarThickness: 10 }] },
+    options: { scales: scales({ beginAtZero: true }) } });
+  make("cAcwr", { type: "line", data: { labels: dl, datasets: [
+      line("0,8", l.map(() => 0.8), "transparent", { pointHoverRadius: 0 }),
+      line("1,3", l.map(() => 1.3), "transparent", { pointHoverRadius: 0, fill: "-1", backgroundColor: BAND }),
+      line("ACWR", l.map(x => x.acwr), S1)] },
+    options: { scales: scales({ suggestedMin: 0.4, suggestedMax: 1.8 }), plugins: { tooltip: { filter: i => i.dataset.label === "ACWR" } } } });
+
+  make("cHrv", { type: "line", data: { labels: dr, datasets: [
+      line("Normal låg", r.map(x => x.hrv_lo), "transparent", { pointHoverRadius: 0 }),
+      line("Normal hög", r.map(x => x.hrv_hi), "transparent", { fill: "-1", backgroundColor: BAND }),
+      line("Natt", r.map(x => x.hrv), NEU, { showLine: false, pointRadius: 2, pointHoverRadius: 4 }),
+      line("7-dagarssnitt", r.map(x => x.hrv7), S1)] },
+    options: { scales: scales({ title: { display: true, text: "ms" } }) } });
+  make("cRhr", { type: "line", data: { labels: dr, datasets: [
+      line("Dag", r.map(x => x.rhr), NEU, { showLine: false, pointRadius: 2, pointHoverRadius: 4 }),
+      line("7-dagarssnitt", r.map(x => x.rhr7), S1),
+      line("Baslinje 60 d", r.map(x => x.rhr_base), css("--ink2"), { borderWidth: 1.5, borderDash: [4, 4] })] },
+    options: { scales: scales({ title: { display: true, text: "slag/min" } }) } });
+  const bar = (label, data, color) => ({ label, data, backgroundColor: color, borderColor: css("--surface"), borderWidth: { top: 2 }, borderSkipped: "bottom", maxBarThickness: 12, stack: "s" });
+  make("cSleep", { type: "bar", data: { labels: dr, datasets: [bar("Djup", r.map(x => x.deep), S1), bar("REM", r.map(x => x.rem), S7), bar("Lätt", r.map(x => x.light), S3)] },
+    options: { scales: Object.assign(scales({ stacked: true, title: { display: true, text: "min" } }), { x: Object.assign(scales().x, { stacked: true }) }),
+      plugins: { tooltip: { callbacks: { footer: items => "Totalt " + fmtMin(items.reduce((s, i) => s + (i.raw || 0), 0)) } } } } });
+  make("cReady", { type: "line", data: { labels: dr, datasets: [line("Beredskap", r.map(x => x.readiness), S1, { fill: { target: { value: 60 }, above: BAND, below: "rgba(241,138,89,0.18)" } })] },
+    options: { scales: scales({ min: 0, max: 100 }) } });
+
+  const pt = DATA.pred.trend.filter(x => x.date > c);
+  make("cPred", { type: "line", data: { labels: pt.map(x => x.date), datasets: [line("Riegel", pt.map(x => x.riegel), S1), line("Daniels", pt.map(x => x.daniels), S2)] },
+    options: { scales: scales({ reverse: true, ticks: { callback: v => fmtTime(v), maxTicksLimit: 5 } }),
+      plugins: { tooltip: { callbacks: { label: i => ` ${i.dataset.label}: ${fmtTime(i.raw)}` } } } } });
+  const wk = DATA.weeks.filter(w => w.week > c);
+  make("cKm", { type: "bar", data: { labels: wk.map(w => w.week), datasets: [{ label: "Löp-km", data: wk.map(w => w.run_km), backgroundColor: S1, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 22 }] },
+    options: { scales: scales({ beginAtZero: true, title: { display: true, text: "km" } }) } });
+}
+
+document.getElementById("range").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#range button").forEach(x => x.classList.toggle("on", x === b));
+  render(+b.dataset.d);
+});
+render(90);
+</script>
+</body>
+</html>

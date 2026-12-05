@@ -1,0 +1,94 @@
+name: Synka och publicera dashboard
+
+on:
+  schedule:
+    - cron: "17 4 * * *"   # varje morgon ca 05:17 svensk vintertid
+  workflow_dispatch:        # gör att du kan köra den manuellt (knappen "Run workflow")
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Stockholm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Rådatan sparas i GitHubs cache (inte i koden), så att varje körning bara hämtar det nya
+      - name: Hämta tidigare data
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+
+      - name: Skapa config och token från Secrets
+        env:
+          GARMIN_API_KEY: ${{ secrets.GARMIN_API_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          MAX_HR: ${{ vars.MAX_HR }}
+          REST_HR: ${{ vars.REST_HR }}
+        run: |
+          python - <<'PY'
+          import json, os
+          cfg = {
+              "garmin_api_key": os.environ.get("GARMIN_API_KEY", ""),
+              "google": {"client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
+                         "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", "")},
+              "max_hr": float(os.environ["MAX_HR"]) if os.environ.get("MAX_HR") else None,
+              "rest_hr": float(os.environ.get("REST_HR") or 50),
+              "sex": "male",
+          }
+          json.dump(cfg, open("config.json", "w"))
+          tok = {}
+          if os.environ.get("GOOGLE_REFRESH_TOKEN"):
+              tok["google"] = {"access_token": "", "refresh_token": os.environ["GOOGLE_REFRESH_TOKEN"], "expires_at": 0}
+          json.dump(tok, open("tokens.json", "w"))
+          PY
+
+      - name: Synka
+        run: |
+          if [ -f data/raw.json ]; then python app.py sync; else python app.py sync --days 365; fi
+
+      - name: Bygg dashboard
+        run: python app.py dashboard --no-open
+
+      - name: Kryptera med ditt lösenord
+        env:
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+        run: |
+          if [ -z "$DASHBOARD_PASSWORD" ]; then echo "Secret DASHBOARD_PASSWORD saknas – publicerar inget." && exit 1; fi
+          npx --yes staticrypt@3 dashboard.html -p "$DASHBOARD_PASSWORD" --short --remember 30 \
+            --template-title "Träningsdashboard" --template-instructions "Skriv ditt lösenord" \
+            --template-button "Öppna" --template-placeholder "Lösenord" --template-remember "Kom ihåg mig i 30 dagar" \
+            --template-error "Fel lösenord" -d site
+          mv site/dashboard.html site/index.html
+          ls -la site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
