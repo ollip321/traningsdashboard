@@ -2,7 +2,7 @@ name: Synka och publicera dashboard
 
 on:
   schedule:
-    - cron: "17 4,10,15,20 * * *"   # varje morgon ca 05:17 svensk vintertid
+    - cron: "0 * * * *"   # varje hel timme (UTC)
   workflow_dispatch:        # gör att du kan köra den manuellt (knappen "Run workflow")
 
 permissions:
