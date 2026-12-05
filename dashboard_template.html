@@ -429,7 +429,10 @@ document.querySelectorAll("[data-info]").forEach(el => {
   for (const r of DATA.activities) {
     const [ic, col] = kind(r), li = document.createElement("li"); li.style.setProperty("--ac", `var(${col})`);
     li.innerHTML = '<div class="ic"></div><div><div class="nm"></div><div class="mt"></div><div class="hrz"><i></i></div></div><div class="rt"><span></span><small></small></div>';
-    li.querySelector(".ic").textContent = ic; li.querySelector(".nm").textContent = r.name;
+    li.querySelector(".ic").textContent = ic;
+    const generic = /^(.*) (Löpning|Running|Löpband|Treadmill Running)$/i.exec(r.name || "");
+    const label = r.run ? ({ "--t-lang": "Långpass", "--t-tempo": "Snabbt pass", "--t-lugn": "Lugn löpning" })[col] : r.name;
+    li.querySelector(".nm").textContent = generic ? label + (/band|treadmill/i.test(r.name) ? " · löpband" : " · " + generic[1]) : r.name;
     li.querySelector(".mt").textContent = [new Date(r.date + "T12:00:00").toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" }), fmtMin(Math.round(r.min)), r.avg_hr ? `♥ ${r.avg_hr}` : null, r.trimp ? `TRIMP ${nf(r.trimp)}` : null].filter(Boolean).join(" · ");
     li.querySelector(".hrz i").style.width = r.avg_hr ? Math.min(100, 100 * r.avg_hr / maxHr) + "%" : "0";
     li.querySelector(".hrz").title = r.avg_hr ? `Snittpuls ${Math.round(100 * r.avg_hr / maxHr)} % av maxpuls` : "";
@@ -573,7 +576,7 @@ const scales = (yOpts = {}) => ({
   y: Object.assign({ grid: { color: css("--grid") }, border: { display: false }, ticks: { maxTicksLimit: 5 } }, yOpts),
 });
 const line = (label, data, color, extra = {}) => Object.assign({ label, data, borderColor: color, backgroundColor: color,
-  borderWidth: 2.2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css("--surface"), tension: 0.35, spanGaps: true, borderCapStyle: "round", borderJoinStyle: "round" }, extra);
+  borderWidth: 2.2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css("--surface"), tension: 0.35, cubicInterpolationMode: "monotone", spanGaps: true, borderCapStyle: "round", borderJoinStyle: "round" }, extra);
 function kpis(id, items) { const el = document.getElementById("k_" + id); if (!el) return; el.innerHTML = "";
   for (const [lbl, val, unit] of items) { if (val == null || val === "–") continue; const d = document.createElement("div"); const b = document.createElement("b"); b.textContent = val;
     if (unit) { const i = document.createElement("i"); i.textContent = unit; b.appendChild(i); } d.append(b, lbl); el.appendChild(d); } }
@@ -584,7 +587,9 @@ function make(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new 
 function render(days) {
   const cut = new Date(DATA.today); cut.setDate(cut.getDate() - days);
   const c = cut.toISOString().slice(0, 10);
-  const l = L.filter(r => r.date > c), r = R.filter(x => x.date > c);
+  const trimLead = (arr, ok) => { const i = arr.findIndex(ok); return i < 0 ? arr : arr.slice(i); };
+  const l = trimLead(L.filter(r => r.date > c), x => x.load || x.ctl > 0.5);
+  const r = trimLead(R.filter(x => x.date > c), x => x.sleep != null || x.hrv != null || x.rhr != null);
   const dl = l.map(x => x.date), dr = r.map(x => x.date);
   const S1 = css("--s1"), S2 = css("--s2"), S3 = css("--s3"), S7 = css("--s7"), NEU = css("--neutral"), BAND = css("--band");
 
@@ -615,7 +620,7 @@ function render(days) {
     options: { scales: Object.assign(scales({ stacked: true, title: { display: true, text: "min" } }), { x: Object.assign(scales().x, { stacked: true }) }),
       plugins: { tooltip: { callbacks: { footer: items => "Totalt " + fmtMin(items.reduce((s, i) => s + (i.raw || 0), 0)) } } } } });
   make("cReady", { type: "line", data: { labels: dr, datasets: [line("Beredskap", r.map(x => x.readiness), S1, { fill: { target: { value: 60 }, above: hexA(S3)(0.18), below: hexA(S2)(0.18) }, segment: { borderColor: c => c.p1.parsed.y < 60 ? S2 : S3 } })] },
-    options: { scales: scales({ min: 0, max: 100 }) } });
+    options: { scales: scales({ suggestedMin: 35, suggestedMax: 85 }) } });
 
   make("cSleepHr", { type: "line", data: { labels: dr, datasets: [
       line("Lägsta", r.map(x => x.sleep_hr_low), NEU, { showLine: false, pointRadius: 2, pointHoverRadius: 4 }),
@@ -629,11 +634,13 @@ function render(days) {
       plugins: { tooltip: { callbacks: { label: i => ` ${i.dataset.label}: ${fmtClock(i.raw)}` } } } } });
   const pt = DATA.pred.trend.filter(x => x.date > c);
   make("cPred", { type: "line", data: { labels: pt.map(x => x.date), datasets: [line("Riegel", pt.map(x => x.riegel), S1), line("Daniels", pt.map(x => x.daniels), S2)] },
-    options: { scales: scales({ reverse: true, ticks: { callback: v => fmtTime(v), maxTicksLimit: 5 } }),
+    options: { scales: scales({ reverse: true, ticks: { callback: v => fmtTime(v).replace(/:00$/, ""), stepSize: 1800, maxTicksLimit: 7 } }),
       plugins: { tooltip: { callbacks: { label: i => ` ${i.dataset.label}: ${fmtTime(i.raw)}` } } } } });
   const wk = DATA.weeks.filter(w => w.week > c);
   const planWk = {}; for (const x of (DATA.plan ? DATA.plan.sessions : [])) { if (!x.km) continue; const d = new Date(x.date + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); const k = d.toISOString().slice(0, 10); planWk[k] = (planWk[k] || 0) + x.km; }
-  const wkLabels = [...new Set([...wk.map(w => w.week), ...Object.keys(planWk)])].sort(), wkMap = Object.fromEntries(wk.map(w => [w.week, w.run_km]));
+  const wkKeys = [...new Set([...wk.map(w => w.week), ...Object.keys(planWk)])].sort(), wkLabels = [];
+  if (wkKeys.length) for (let d = new Date(wkKeys[0] + "T12:00:00"); d.toISOString().slice(0, 10) <= wkKeys[wkKeys.length - 1]; d.setDate(d.getDate() + 7)) wkLabels.push(d.toISOString().slice(0, 10));
+  const wkMap = Object.fromEntries(wk.map(w => [w.week, w.run_km]));
   const thisWk = (() => { const d = new Date(DATA.today + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.toISOString().slice(0, 10); })();
   make("cKm", { type: "bar", data: { labels: wkLabels, datasets: [
       { label: "Planerat", data: wkLabels.map(k => planWk[k] ?? null), backgroundColor: "transparent", borderColor: css("--axis"), borderWidth: 1.5, borderDash: [4, 3], borderRadius: 5, borderSkipped: false, maxBarThickness: 22, grouped: false, order: 2 },
@@ -653,7 +660,8 @@ function render(days) {
   kpis("cSleepHr", [["senaste natten", nf(lastv(R, "sleep_hr")), " bpm"], ["lägsta", nf(lastv(R, "sleep_hr_low")), " bpm"]]);
   const lb2 = last(R, "bed14"); kpis("cRhythm", [["somnar ca", lb2 ? fmtClock(lb2.bed14) : null], ["vaknar ca", lb2 ? fmtClock(lb2.wake14) : null]]);
   const mr = DATA.pred.rows.find(x => x.dist === 42195); kpis("cPred", [["maraton nu", mr ? fmtTime(mr.riegel ?? mr.daniels) : null], ["VO2max", DATA.pred.vo2max ? nf(DATA.pred.vo2max, 1) : null]]);
-  kpis("cKm", [["denna vecka", nf(wkMap[thisWk] || 0, 1), " km"], ["planerat", planWk[thisWk] ? nf(planWk[thisWk], 1) : null, " km"]]);
+  const nextPlan = Object.keys(planWk).sort().find(k => k >= thisWk);
+  kpis("cKm", [["denna vecka", nf(wkMap[thisWk] || 0, 1), " km"], [nextPlan === thisWk ? "planerat denna vecka" : "planerat första veckan", nextPlan ? nf(planWk[nextPlan], 1) : null, " km"]]);
 }
 
 document.getElementById("range").addEventListener("click", e => {
