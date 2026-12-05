@@ -161,8 +161,16 @@ def sleep_heart_rates(h, raw, max_nights=120):
     return out
 
 
+def load_plan():
+    p = os.path.join(HERE, "plan.json")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
 def build(raw, cfg, today=None, demo=False, open_browser=True):
-    result = metrics.compute(raw, cfg, today)
+    result = metrics.compute(raw, cfg, today, plan=load_plan())
     result["demo"] = demo
     with open(TEMPLATE, encoding="utf-8") as f:
         html = f.read()

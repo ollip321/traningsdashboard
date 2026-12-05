@@ -395,6 +395,49 @@ def clock_str(minutes_after_18):
     return f"{t // 60:02d}:{t % 60:02d}"
 
 
+def plan_status(plan, acts, recovery, today):
+    """Matchar planerade löppass mot Garmin-pass samma dag och ger ett dagsråd."""
+    if not plan:
+        return None
+    run_km = {}
+    for a in acts:
+        if a["run"]:
+            run_km[a["date"]] = run_km.get(a["date"], 0) + a["km"]
+    out = []
+    for s in plan.get("sessions", []):
+        s = dict(s)
+        done = round(run_km.get(s["date"], 0), 1)
+        s["done_km"] = done or None
+        if s["type"] == "Vila":
+            s["status"] = "rest"
+        elif s["type"] == "Styrka":
+            s["status"] = "manual"
+        elif s["km"] and done >= 0.8 * s["km"]:
+            s["status"] = "done"
+        elif s["km"] and done >= 0.5 * s["km"]:
+            s["status"] = "partial"
+        elif s["date"] < today.isoformat():
+            s["status"] = "missed"
+        else:
+            s["status"] = "todo"
+        out.append(s)
+    # Råd för idag utifrån återhämtningen
+    last = next((r for r in reversed(recovery) if r.get("readiness") is not None), None)
+    today_s = next((s for s in out if s["date"] == today.isoformat()), None)
+    advice = None
+    if today_s and today_s["type"] not in ("Vila", "Styrka") and last:
+        low_hrv = last.get("hrv7") and last.get("hrv_lo") and last["hrv7"] < last["hrv_lo"]
+        high_rhr = last.get("rhr7") and last.get("rhr_base") and last["rhr7"] > last["rhr_base"] + 3
+        hard = today_s["type"] in ("Tempo", "Fartlek", "Långpass")
+        if last["readiness"] < 40 or (low_hrv and high_rhr):
+            advice = ("warn", "Tydliga tecken på dålig återhämtning. Byt till vila eller 20–30 min mycket lugnt.")
+        elif hard and (last["readiness"] < 52 or low_hrv or high_rhr):
+            advice = ("caution", "Återhämtningen är lite under din normal. Kör passet lugnt i stället, utan fartdelar.")
+        else:
+            advice = ("ok", "Återhämtningen ser normal ut. Kör passet som planerat.")
+    return {"sessions": out, "races": plan.get("races", []), "advice": advice}
+
+
 def weekly_km(acts):
     weeks = {}
     for a in acts:
@@ -410,7 +453,7 @@ def weekly_km(acts):
 
 
 # --------------------------------------------------------------------------- #
-def compute(raw, cfg, today=None):
+def compute(raw, cfg, today=None, plan=None):
     today = today or date.today()
     days = merge_daily(raw)
     acts, max_hr = activity_rows(raw, days, cfg)
@@ -424,6 +467,7 @@ def compute(raw, cfg, today=None):
         "load": load, "recovery": rec, "activities": acts[-60:][::-1],
         "weeks": weekly_km(acts), "pred": predictions(acts, rec, today),
         "sleep_insights": sleep_insights(rec, acts),
+        "plan": plan_status(plan, acts, rec, today),
         "sources": {"garmin": bool(raw.get("garmin_activities") or raw.get("garmin_daily")),
                     "fitbit": bool(raw.get("gh_hrv") or raw.get("gh_sleep") or raw.get("gh_rhr"))},
     }

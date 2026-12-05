@@ -64,6 +64,32 @@
   .infotext.open { display: block; }
   .summary { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin: 0 0 18px; font-size: 14px; }
   .summary b { font-weight: 650; }
+  nav.tabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  nav.tabs button { border: 0; background: none; padding: 10px 14px; font: 600 14px system-ui, sans-serif; color: var(--ink2);
+                    border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+  nav.tabs button.on { color: var(--ink); border-bottom-color: var(--s1); }
+  section[data-tab] { display: none; } section[data-tab].on { display: block; }
+  .hero { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+  .hero .when { color: var(--ink2); font-size: 12px; text-transform: none; }
+  .hero .what { font-size: 26px; font-weight: 700; margin: 2px 0 6px; }
+  .hero .desc { font-size: 15px; margin: 0 0 10px; }
+  .hero .facts { display: flex; flex-wrap: wrap; gap: 16px; color: var(--ink2); font-size: 13px; }
+  .hero .facts b { color: var(--ink); }
+  .advice { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; display: flex; gap: 8px; align-items: flex-start; }
+  .advice.ok { background: rgba(10,172,35,0.10); } .advice.caution { background: rgba(251,179,21,0.16); } .advice.warn { background: rgba(220,60,61,0.12); }
+  .row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .bar { height: 10px; background: var(--grid); border-radius: 6px; overflow: hidden; margin: 8px 0 4px; }
+  .bar > i { display: block; height: 100%; background: var(--s1); border-radius: 6px; }
+  .week { list-style: none; margin: 10px 0 0; padding: 0; }
+  .week li { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13px; align-items: center; }
+  .week li.today { font-weight: 650; }
+  .week .d { color: var(--ink2); }
+  .pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+  .pill.done { background: rgba(10,172,35,0.14); } .pill.partial { background: rgba(251,179,21,0.20); } .pill.missed { background: rgba(220,60,61,0.14); }
+  .pill.todo, .pill.manual, .pill.rest { background: var(--grid); color: var(--ink2); }
+  .races { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+  .race { text-align: center; padding: 10px 4px; border-radius: 10px; background: var(--page); }
+  .race .n { font-size: 26px; font-weight: 700; } .race .l { font-size: 12px; color: var(--ink2); }
   details { margin-top: 30px; color: var(--ink2); font-size: 13px; }
   details p { margin: 6px 0; }
   @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
@@ -82,9 +108,22 @@
     </div>
   </header>
 
-  <div class="tiles" id="tiles"></div>
-  <div class="summary" id="summary"></div>
+  <nav class="tabs" id="tabs">
+    <button data-t="idag" class="on">Idag</button><button data-t="traning">Träning</button>
+    <button data-t="aterhamtning">Återhämtning</button><button data-t="lopp">Lopp</button>
+  </nav>
 
+  <section data-tab="idag" class="on">
+    <div class="hero" id="hero"></div>
+    <div class="row2">
+      <div class="card" id="weekCard"><h3>Veckan</h3><div id="weekKm" class="hint"></div><div class="bar"><i id="weekBar"></i></div><ul class="week" id="weekList"></ul></div>
+      <div class="card"><h3>Nedräkning</h3><div class="races" id="races"></div><p class="hint" id="planProgress" style="margin-top:12px"></p></div>
+    </div>
+    <div class="summary" id="summary"></div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section data-tab="traning">
   <h2>Träningsbelastning</h2>
   <div class="grid">
     <div class="card">
@@ -110,6 +149,8 @@
     </div>
   </div>
 
+  </section>
+  <section data-tab="aterhamtning">
   <h2>Återhämtning och sömn</h2>
   <div class="grid">
     <div class="card">
@@ -153,6 +194,8 @@
     </div>
   </div>
 
+  </section>
+  <section data-tab="lopp">
   <h2>Löpning och loppprognoser</h2>
   <div class="grid">
     <div class="card">
@@ -175,6 +218,7 @@
     </div>
   </div>
 
+  </section>
   <details>
     <summary>Om beräkningarna</summary>
     <p><b>TRIMP</b> (Banister 1991): minuter × HRr × 0,64·e^(1,92·HRr) för män (0,86·e^(1,67·HRr) för kvinnor), där HRr = (snittpuls − vilopuls)/(maxpuls − vilopuls). Vilopulsen tas från samma dag.</p>
@@ -215,6 +259,7 @@ function tile(lbl, val, sub, st, info) {
   el.innerHTML = `<div class="lbl"></div><div class="val"></div><div class="sub"></div>${s}`;
   el.querySelector(".lbl").textContent = lbl; el.querySelector(".val").textContent = val; el.querySelector(".sub").textContent = sub || "";
   if (info) el.querySelector(".lbl").dataset.info = info;
+  if (String(val).length > 8) el.querySelector(".val").style.fontSize = "21px";
   document.getElementById("tiles").appendChild(el);
 }
 const L = DATA.load, R = DATA.recovery;
@@ -308,6 +353,70 @@ document.querySelectorAll("[data-info]").forEach(el => {
   if (!DATA.activities.length) a.insertAdjacentHTML("afterend", '<div class="empty">Inga aktiviteter än.</div>');
 })();
 
+// ---------- Idag ----------
+(function () {
+  const P = DATA.plan, hero = document.getElementById("hero");
+  const sv = d => new Date(d + "T12:00:00").toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" });
+  if (!P) { hero.innerHTML = '<div class="what">Ingen plan inlagd</div>'; return; }
+  const S = P.sessions, today = DATA.today;
+  let s = S.find(x => x.date === today), label = "Idag";
+  if (!s) { s = S.find(x => x.date > today); label = s ? "Nästa pass" : "Planen är slut"; }
+  if (s && s.type === "Vila" && s.date === today) {
+    const nx = S.find(x => x.date > today && x.type !== "Vila");
+    hero.innerHTML = `<div class="when">Idag · ${sv(today)}</div><div class="what">Vila</div><p class="desc"></p>` +
+      (nx ? `<div class="facts"><span>Nästa: <b></b></span></div>` : "");
+    hero.querySelector(".desc").textContent = s.desc || "Återhämtning är också träning.";
+    if (nx) hero.querySelector(".facts b").textContent = `${nx.type} ${sv(nx.date)}`;
+  } else if (s) {
+    hero.innerHTML = `<div class="when"></div><div class="what"></div><p class="desc"></p><div class="facts"></div>`;
+    hero.querySelector(".when").textContent = `${label} · ${sv(s.date)}`;
+    hero.querySelector(".what").textContent = s.type + (s.status === "done" ? " ✓" : "");
+    hero.querySelector(".desc").textContent = s.desc || "";
+    const f = hero.querySelector(".facts");
+    [["Tid", s.min ? s.min + " min" : null], ["Distans", s.km ? "ca " + nf(s.km, 1) + " km" : null], ["Puls", s.pulse],
+     ["Gjort", s.done_km ? nf(s.done_km, 1) + " km" : null]].forEach(([k, v]) => {
+      if (!v) return; const sp = document.createElement("span"); sp.textContent = k + ": "; const b = document.createElement("b"); b.textContent = v; sp.appendChild(b); f.appendChild(sp); });
+    if (P.advice && s.date === today) {
+      const a = document.createElement("div"); a.className = "advice " + P.advice[0];
+      a.textContent = ({ ok: "✓ ", caution: "! ", warn: "✕ " })[P.advice[0]] + P.advice[1]; hero.appendChild(a);
+    }
+  } else { hero.innerHTML = '<div class="what">Planen är slut</div><p class="desc">Dags att lägga nästa block.</p>'; }
+
+  // Veckan (måndag–söndag)
+  const t0 = new Date(today + "T12:00:00"); const dow = (t0.getDay() + 6) % 7;
+  const mon = new Date(t0); mon.setDate(t0.getDate() - dow);
+  const iso = d => d.toISOString().slice(0, 10);
+  const days = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return iso(d); });
+  let wk = S.filter(x => days.includes(x.date));
+  if (!wk.length) { const first = S.find(x => x.date > today); if (first) { const f0 = new Date(first.date + "T12:00:00"); const m2 = new Date(f0); m2.setDate(f0.getDate() - ((f0.getDay() + 6) % 7));
+      const d2 = [...Array(7)].map((_, i) => { const d = new Date(m2); d.setDate(m2.getDate() + i); return iso(d); }); wk = S.filter(x => d2.includes(x.date));
+      document.querySelector("#weekCard h3").textContent = "Första veckan"; } }
+  const plannedKm = wk.reduce((a, x) => a + (x.km || 0), 0), doneKm = wk.reduce((a, x) => a + (x.done_km || 0), 0);
+  document.getElementById("weekKm").textContent = `${nf(doneKm, 1)} av ${nf(plannedKm, 1)} km`;
+  document.getElementById("weekBar").style.width = Math.min(100, plannedKm ? 100 * doneKm / plannedKm : 0) + "%";
+  const lab = { done: "✓ Klart", partial: "◐ Delvis", missed: "✗ Missat", todo: "Kommande", manual: "Styrka", rest: "Vila" };
+  const ul = document.getElementById("weekList");
+  for (const x of wk) {
+    const li = document.createElement("li"); if (x.date === today) li.className = "today";
+    const d = document.createElement("span"); d.className = "d"; d.textContent = new Date(x.date + "T12:00:00").toLocaleDateString("sv-SE", { weekday: "short" });
+    const w = document.createElement("span"); w.textContent = x.type + (x.km ? ` · ${nf(x.km, 1)} km` : "");
+    const p = document.createElement("span"); p.className = "pill " + x.status; p.textContent = x.status === "done" && x.done_km ? `✓ ${nf(x.done_km, 1)} km` : lab[x.status];
+    li.append(d, w, p); ul.appendChild(li);
+  }
+  // Nedräkning
+  const rc = document.getElementById("races");
+  for (const r of P.races) {
+    const n = Math.ceil((new Date(r.date + "T12:00:00") - t0) / 86400000);
+    const el = document.createElement("div"); el.className = "race";
+    el.innerHTML = '<div class="n"></div><div class="l"></div>';
+    el.querySelector(".n").textContent = n >= 0 ? n : "✓"; el.querySelector(".l").textContent = `dagar till ${r.name}`;
+    rc.appendChild(el);
+  }
+  const runs = S.filter(x => x.km), past = runs.filter(x => x.date <= today);
+  const ok = runs.filter(x => x.status === "done").length;
+  document.getElementById("planProgress").textContent = `Planen: ${ok} av ${runs.length} löppass klara · ${nf(S.reduce((a, x) => a + (x.done_km || 0), 0), 0)} av ${nf(runs.reduce((a, x) => a + x.km, 0), 0)} km` + (past.length ? "" : " · startar " + sv(runs[0].date));
+})();
+
 // ---------- Charts ----------
 Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 Chart.defaults.font.size = 11;
@@ -387,9 +496,18 @@ function render(days) {
 document.getElementById("range").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#range button").forEach(x => x.classList.toggle("on", x === b));
-  render(+b.dataset.d);
+  curDays = +b.dataset.d; render(curDays);
 });
-render(90);
+let curDays = 90;
+function showTab(name) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === name));
+  document.querySelectorAll("section[data-tab]").forEach(s => s.classList.toggle("on", s.dataset.tab === name));
+  document.getElementById("range").style.visibility = name === "idag" ? "hidden" : "visible";
+  if (name !== "idag") render(curDays);
+}
+document.getElementById("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; location.hash = b.dataset.t; });
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1) || "idag"));
+showTab(location.hash.slice(1) || "idag");
 </script>
 </body>
 </html>

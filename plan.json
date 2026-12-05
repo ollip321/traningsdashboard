@@ -1,0 +1,237 @@
+{
+ "races": [
+  {
+   "name": "Premiärmilen",
+   "date": "2027-04-03",
+   "km": 10
+  },
+  {
+   "name": "Premiärhalvan",
+   "date": "2027-04-24",
+   "km": 21.1
+  },
+  {
+   "name": "Stockholm Marathon",
+   "date": "2027-05-29",
+   "km": 42.2
+  }
+ ],
+ "sessions": [
+  {
+   "date": "2026-12-08",
+   "type": "Lugn löpning",
+   "desc": "Comeback efter sjukdomen. Spring bara om du varit feberfri i minst 1 dygn och bara har symtom ovanför halsen.",
+   "min": 30,
+   "km": 5,
+   "pulse": "< 140"
+  },
+  {
+   "date": "2026-12-09",
+   "type": "Styrka",
+   "desc": "Tåhävningar, enbensknäböj, höftlyft på ett ben, sidoplanka. 3 set.",
+   "min": 30,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-10",
+   "type": "Lugn löpning",
+   "desc": "35 min lugnt + 4 × 20 s stegringar.",
+   "min": 35,
+   "km": 6,
+   "pulse": "< 140"
+  },
+  {
+   "date": "2026-12-11",
+   "type": "Vila",
+   "desc": "Promenad går bra.",
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-12",
+   "type": "Lugn löpning",
+   "desc": "Kort och lätt.",
+   "min": 25,
+   "km": 4,
+   "pulse": "< 140"
+  },
+  {
+   "date": "2026-12-13",
+   "type": "Långpass",
+   "desc": "Lugnt hela vägen.",
+   "min": 50,
+   "km": 8,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-14",
+   "type": "Vila",
+   "desc": null,
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-15",
+   "type": "Lugn löpning",
+   "desc": "40 min lugnt + 6 × 20 s stegringar.",
+   "min": 40,
+   "km": 6.5,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-16",
+   "type": "Styrka",
+   "desc": "Samma program, 3 set. Lägg till hopprep eller skipping 2 × 30 s.",
+   "min": 30,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-17",
+   "type": "Tempo",
+   "desc": "15 min lugnt, 3 × 5 min i tempo (känsla 7 av 10) med 2 min jogg, 10 min lugnt.",
+   "min": 45,
+   "km": 7.5,
+   "pulse": "160–170"
+  },
+  {
+   "date": "2026-12-18",
+   "type": "Vila",
+   "desc": null,
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-19",
+   "type": "Lugn löpning",
+   "desc": "Lätt. Löpband går bra om det är halt.",
+   "min": 30,
+   "km": 5,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-20",
+   "type": "Långpass",
+   "desc": "Lugnt hela vägen.",
+   "min": 60,
+   "km": 10,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-21",
+   "type": "Lugn löpning",
+   "desc": "Jämnt och lugnt.",
+   "min": 40,
+   "km": 6.5,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-22",
+   "type": "Styrka",
+   "desc": null,
+   "min": 30,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-23",
+   "type": "Fartlek",
+   "desc": "10 min lugnt, 8 × 1 min i känsla 8 av 10 med 1 min jogg, 10 min lugnt.",
+   "min": 40,
+   "km": 7,
+   "pulse": "Lugnt mellan"
+  },
+  {
+   "date": "2026-12-24",
+   "type": "Vila",
+   "desc": "God jul!",
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-25",
+   "type": "Lugn löpning",
+   "desc": "Julrundan, lugnt.",
+   "min": 30,
+   "km": 5,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-26",
+   "type": "Långpass",
+   "desc": "Månadens längsta. Ta med vatten.",
+   "min": 70,
+   "km": 11.5,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-27",
+   "type": "Vila",
+   "desc": null,
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-28",
+   "type": "Vila",
+   "desc": "Lättare vecka nu.",
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-29",
+   "type": "Lugn löpning",
+   "desc": "40 min lugnt + 4 × 20 s stegringar.",
+   "min": 40,
+   "km": 6.5,
+   "pulse": "< 145"
+  },
+  {
+   "date": "2026-12-30",
+   "type": "Styrka",
+   "desc": null,
+   "min": 30,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2026-12-31",
+   "type": "Tempo",
+   "desc": "Nyårsafton: 15 min lugnt, 2 × 6 min tempo med 2 min jogg, 10 min lugnt.",
+   "min": 40,
+   "km": 6.5,
+   "pulse": "160–170"
+  },
+  {
+   "date": "2027-01-01",
+   "type": "Vila",
+   "desc": null,
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2027-01-02",
+   "type": "Vila",
+   "desc": null,
+   "min": null,
+   "km": null,
+   "pulse": null
+  },
+  {
+   "date": "2027-01-03",
+   "type": "Långpass",
+   "desc": "Lugnt. Nästa block bygger vidare härifrån.",
+   "min": 55,
+   "km": 9,
+   "pulse": "< 145"
+  }
+ ]
+}
