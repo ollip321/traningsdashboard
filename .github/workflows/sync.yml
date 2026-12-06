@@ -65,6 +65,8 @@ jobs:
           if [ -f data/raw.json ]; then python app.py sync; else python app.py sync --days 365; fi
 
       - name: Bygg dashboard
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}   # för knappen "Synka nu" (hamnar bara i den krypterade sidan)
         run: python app.py dashboard --no-open
 
       - name: Kryptera med ditt lösenord
@@ -78,6 +80,7 @@ jobs:
             --template-error "Fel lösenord" -d site
           mv site/dashboard.html site/index.html
           cp privacy.html site/
+          rm -f dashboard.html
           ls -la site
 
       - uses: actions/upload-pages-artifact@v3
