@@ -11,6 +11,7 @@ Kommandon:
 """
 import argparse
 import json
+import time
 import math
 import os
 import pathlib
@@ -172,6 +173,12 @@ def load_plan():
 def build(raw, cfg, today=None, demo=False, open_browser=True):
     result = metrics.compute(raw, cfg, today, plan=load_plan())
     result["demo"] = demo
+    result["generated_ts"] = int(time.time())
+    # Synka nu-knappen: bara när GitHub Actions bygger (token finns då som secret och hamnar
+    # enbart i den krypterade sidan)
+    if os.environ.get("DISPATCH_TOKEN") and os.environ.get("GITHUB_REPOSITORY"):
+        result["sync"] = {"repo": os.environ["GITHUB_REPOSITORY"], "workflow": "sync.yml",
+                          "ref": os.environ.get("GITHUB_REF_NAME") or "main", "token": os.environ["DISPATCH_TOKEN"]}
     with open(TEMPLATE, encoding="utf-8") as f:
         html = f.read()
     html = html.replace("/*__DATA__*/null", json.dumps(result, ensure_ascii=False, separators=(",", ":")))

@@ -149,6 +149,16 @@
   .acts .hrz { height:4px; border-radius:2px; background:var(--grid); margin-top:4px; overflow:hidden; } .acts .hrz i { display:block; height:100%; background: var(--ac); }
   @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .chart { height: 200px; } .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); gap:10px; }
     .tile { padding: 12px; } .tile .val { font-size: 22px; } .card { padding: 12px 12px 8px; } .preds { gap:8px; } .pred .t { font-size:20px; } .wrap { padding-left:12px; padding-right:12px; } }
+  .syncbox { display:flex; align-items:center; gap:10px; margin-top:8px; flex-wrap:wrap; }
+  .syncbox button { display:inline-flex; align-items:center; gap:7px; font: inherit; font-size:13px; font-weight:650; padding:7px 14px 7px 12px; border-radius:999px; cursor:pointer;
+    border:0; color:#fff; background: var(--s1); box-shadow: 0 1px 2px rgba(0,0,0,.15); transition: transform .1s, opacity .2s; }
+  .syncbox button:active { transform: scale(.97); }
+  .syncbox button:disabled { cursor:default; background: var(--band); color: var(--ink2); box-shadow:none; }
+  .syncbox button .ic { font-size:15px; line-height:1; display:inline-block; }
+  .syncbox button.busy .ic { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .syncbox #syncMsg { font-size:12px; color: var(--ink2); }
+  .syncbox #syncMsg.err { color: var(--crit); }
 </style>
 </head>
 <body>
@@ -157,6 +167,7 @@
     <div>
       <h1>Träningsdashboard <span id="demo"></span></h1>
       <div class="meta" id="meta"></div>
+      <div class="syncbox" id="syncbox" hidden><button id="syncBtn" type="button"><span class="ic">↻</span><span class="tx">Synka nu</span></button><span id="syncMsg"></span></div>
     </div>
     <div class="range" id="range">
       <button data-d="42">6 v</button><button data-d="90" class="on">3 mån</button>
@@ -544,6 +555,68 @@ const chip = t => { const c = document.createElement("span"); c.className = "chi
   const runs = S.filter(x => x.km), past = runs.filter(x => x.date <= today);
   const ok = runs.filter(x => x.status === "done").length;
   document.getElementById("planProgress").textContent = `Planen: ${ok} av ${runs.length} löppass klara · ${nf(S.reduce((a, x) => a + (x.done_km || 0), 0), 0)} av ${nf(runs.reduce((a, x) => a + x.km, 0), 0)} km` + (past.length ? "" : " · startar " + sv(runs[0].date));
+})();
+
+// ---------- Synka nu ----------
+(function () {
+  const cfg = DATA.sync; if (!cfg || DATA.demo) return;
+  const COOLDOWN = 6 * 60 * 1000, KEY = "td_sync_clicked";
+  const box = document.getElementById("syncbox"), btn = document.getElementById("syncBtn"), msg = document.getElementById("syncMsg");
+  box.hidden = false;
+  const api = (path, opt = {}) => fetch(`https://api.github.com/repos/${cfg.repo}/actions/${path}`, Object.assign({
+    headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } }, opt));
+  const builtAt = (DATA.generated_ts || 0) * 1000;
+  const getClicked = () => { try { return +localStorage.getItem(KEY) || 0; } catch (e) { return 0; } };
+  const setClicked = t => { try { localStorage.setItem(KEY, String(t)); } catch (e) {} };
+  const ago = ms => { const m = Math.floor(ms / 60000); return m < 1 ? "nyss" : m < 60 ? `för ${m} min sedan` : m < 1440 ? `för ${Math.floor(m / 60)} h sedan` : `för ${Math.floor(m / 1440)} d sedan`; };
+  const label = (t, busy) => { btn.querySelector(".tx").textContent = t; btn.classList.toggle("busy", !!busy); };
+  let timer = null, polling = false;
+  function idle() {
+    if (polling) return;
+    const now = Date.now(), ready = Math.max(builtAt, getClicked()) + COOLDOWN, left = ready - now;
+    msg.className = ""; msg.textContent = builtAt ? `Uppdaterad ${ago(now - builtAt)}` : "";
+    if (left > 0) { btn.disabled = true; const m = Math.floor(left / 60000), s = Math.ceil(left % 60000 / 1000);
+      label(`Synka igen om ${m}:${String(s % 60).padStart(2, "0")}`); }
+    else { btn.disabled = false; label("Synka nu"); }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function latestRun() { const r = await api(`workflows/${cfg.workflow}/runs?per_page=1`); if (!r.ok) throw new Error("status " + r.status); return (await r.json()).workflow_runs[0]; }
+  async function follow(since) {
+    polling = true; btn.disabled = true; msg.className = "";
+    const t0 = Date.now();
+    try {
+      let run = null;
+      while (Date.now() - t0 < 6 * 60 * 1000) {
+        const r = await latestRun();
+        if (r && (Date.parse(r.created_at) >= since - 15000 || r.status !== "completed")) run = r;
+        if (run && run.status === "completed") break;
+        label(!run || run.status === "queued" ? "Startar…" : "Hämtar och bygger…", true);
+        const sec = Math.round((Date.now() - t0) / 1000); msg.textContent = `${sec} s · tar oftast 1–2 min`;
+        await sleep(6000);
+      }
+      if (!run || run.status !== "completed") throw new Error("tog för lång tid");
+      if (run.conclusion !== "success") throw new Error("körningen misslyckades");
+      label("Publicerar…", true); msg.textContent = "Laddar om sidan strax";
+      await sleep(25000);
+      location.reload();
+    } catch (e) {
+      polling = false; label("Synka nu"); btn.disabled = false; msg.className = "err"; msg.textContent = "Kunde inte synka: " + e.message;
+    }
+  }
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; label("Startar…", true);
+    try {
+      const cur = await latestRun().catch(() => null);
+      if (cur && cur.status !== "completed") { setClicked(Date.now()); return follow(Date.parse(cur.created_at)); }
+      const t = Date.now();
+      const r = await api(`workflows/${cfg.workflow}/dispatches`, { method: "POST", body: JSON.stringify({ ref: cfg.ref || "main" }) });
+      if (r.status !== 204) throw new Error(r.status === 401 || r.status === 403 ? "token saknar behörighet eller har gått ut" : "status " + r.status);
+      setClicked(t); follow(t);
+    } catch (e) { label("Synka nu"); btn.disabled = false; msg.className = "err"; msg.textContent = "Kunde inte synka: " + e.message; }
+  });
+  idle(); timer = setInterval(idle, 1000);
+  // Pågår redan en körning (t.ex. schemalagd)? Visa det.
+  latestRun().then(r => { if (r && r.status !== "completed") follow(Date.parse(r.created_at)); }).catch(() => {});
 })();
 
 // ---------- Charts ----------
