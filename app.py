@@ -162,12 +162,78 @@ def sleep_heart_rates(h, raw, max_nights=120):
     return out
 
 
+MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "maj": 5, "jun": 6, "jul": 7, "aug": 8,
+          "sep": 9, "okt": 10, "nov": 11, "dec": 12}
+
+
+def _sheet_date(txt, ref):
+    """'8 dec.' / '2026-12-08' / '8/12' -> date, året väljs närmast ref."""
+    import re
+    t = (txt or "").strip().lower()
+    m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)
+    if m:
+        return date(int(m[1]), int(m[2]), int(m[3]))
+    m = re.match(r"(\d{1,2})\s*([a-zåäö]{3})", t) or re.match(r"(\d{1,2})[/.](\d{1,2})", t)
+    if not m:
+        return None
+    d = int(m[1])
+    mo = MONTHS.get(m[2]) if not m[2].isdigit() else int(m[2])
+    if not mo:
+        return None
+    cands = [date(y, mo, d) for y in (ref.year - 1, ref.year, ref.year + 1)]
+    return min(cands, key=lambda c: abs((c - ref).days))
+
+
+def plan_from_sheet(url, base):
+    """Läser fliken Plan (publicerad som CSV) och gör om den till samma format som plan.json."""
+    import csv, io, urllib.request
+    with urllib.request.urlopen(url, timeout=30) as r:
+        text = r.read().decode("utf-8")
+    rows = list(csv.reader(io.StringIO(text)))
+    hdr_i = next(i for i, r in enumerate(rows) if r and r[0].strip().lower() == "datum")
+    hdr = [h.strip().lower() for h in rows[hdr_i]]
+    col = lambda *names: next((hdr.index(n) for n in names if n in hdr), None)
+    ci = {"date": 0, "type": col("pass"), "desc": col("upplägg"), "min": col("min"),
+          "km": col("km plan", "km"), "pulse": col("puls"), "checked": col("klart (styrka)", "klart")}
+    num = lambda v: float(v.replace(",", ".").replace("\u2009", "").strip()) if v and v.strip() else None
+    ref = date.today()
+    sessions = []
+    for r in rows[hdr_i + 1:]:
+        get = lambda k: (r[ci[k]].strip() if ci[k] is not None and ci[k] < len(r) else "")
+        d = _sheet_date(get("date"), ref)
+        if not d or not get("type"):
+            continue
+        mn, km = num(get("min")), num(get("km"))
+        sessions.append({"date": d.isoformat(), "type": get("type"), "desc": get("desc") or None,
+                         "min": int(mn) if mn else None, "km": km, "pulse": get("pulse") or None,
+                         "checked": get("checked").lower() in ("ja", "yes", "x", "true", "sant", "✓")})
+    if not sessions:
+        raise ValueError("inga pass hittades i arket")
+    sessions.sort(key=lambda s: s["date"])
+    return {"races": (base or {}).get("races", []), "sessions": sessions, "source": "sheet"}
+
+
 def load_plan():
     p = os.path.join(HERE, "plan.json")
+    base = None
     if os.path.exists(p):
         with open(p, encoding="utf-8") as f:
-            return json.load(f)
-    return None
+            base = json.load(f)
+    url = os.environ.get("PLAN_CSV_URL")
+    if not url and os.path.exists(CONFIG):
+        try:
+            with open(CONFIG, encoding="utf-8") as f:
+                url = json.load(f).get("plan_csv_url")
+        except Exception:
+            url = None
+    if url:
+        try:
+            plan = plan_from_sheet(url, base)
+            print(f"  Plan från Google-arket: {len(plan['sessions'])} pass")
+            return plan
+        except Exception as e:
+            print(f"  ! Kunde inte läsa planen från arket ({e}) – använder plan.json")
+    return base
 
 
 def build(raw, cfg, today=None, demo=False, open_browser=True):

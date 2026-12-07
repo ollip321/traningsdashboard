@@ -411,7 +411,7 @@ def plan_status(plan, acts, recovery, today):
         if s["type"] == "Vila":
             s["status"] = "rest"
         elif s["type"] == "Styrka":
-            s["status"] = "manual"
+            s["status"] = "done" if s.get("checked") else "manual"
         elif s["km"] and done >= 0.8 * s["km"]:
             s["status"] = "done"
         elif s["km"] and done >= 0.5 * s["km"]:
