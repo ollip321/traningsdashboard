@@ -19,50 +19,50 @@
  "sessions": [
   {
    "date": "2026-12-08",
-   "type": "Lugn löpning",
-   "desc": "Comeback efter sjukdomen. Spring bara om du varit feberfri i minst 1 dygn och bara har symtom ovanför halsen.",
-   "min": 30,
-   "km": 5,
-   "pulse": "< 140"
+   "type": "Vila",
+   "desc": "Sjuk – vila helt. Planen startar på torsdag.",
+   "min": null,
+   "km": null,
+   "pulse": null
   },
   {
    "date": "2026-12-09",
-   "type": "Styrka",
-   "desc": "Tåhävningar, enbensknäböj, höftlyft på ett ben, sidoplanka. 3 set.",
-   "min": 30,
+   "type": "Vila",
+   "desc": "Sjuk – vila. Promenad går bra om du mår okej.",
+   "min": null,
    "km": null,
    "pulse": null
   },
   {
    "date": "2026-12-10",
    "type": "Lugn löpning",
-   "desc": "35 min lugnt + 4 × 20 s stegringar.",
-   "min": 35,
-   "km": 6,
+   "desc": "Comeback efter sjukdomen. Spring bara om du varit feberfri i minst 1 dygn och bara har symtom ovanför halsen. Avbryt om det känns tungt.",
+   "min": 30,
+   "km": 5,
    "pulse": "< 140"
   },
   {
    "date": "2026-12-11",
-   "type": "Vila",
-   "desc": "Promenad går bra.",
-   "min": null,
+   "type": "Styrka",
+   "desc": "Lätt variant: tåhävningar, enbensknäböj, höftlyft på ett ben, sidoplanka. 2 set.",
+   "min": 25,
    "km": null,
    "pulse": null
   },
   {
    "date": "2026-12-12",
    "type": "Lugn löpning",
-   "desc": "Kort och lätt.",
-   "min": 25,
-   "km": 4,
+   "desc": "35 min lugnt + 4 × 20 s stegringar om kroppen känns bra.",
+   "min": 35,
+   "km": 6,
    "pulse": "< 140"
   },
   {
    "date": "2026-12-13",
    "type": "Långpass",
-   "desc": "Lugnt hela vägen.",
-   "min": 50,
-   "km": 8,
+   "desc": "Lugnt hela vägen. Kortare än först planerat efter sjukdomen.",
+   "min": 45,
+   "km": 7,
    "pulse": "< 145"
   },
   {
