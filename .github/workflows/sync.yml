@@ -70,6 +70,7 @@ jobs:
       - name: Bygg dashboard
         env:
           DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}   # för knappen "Synka nu" (hamnar bara i den krypterade sidan)
+          PLAN_CSV_URL: ${{ vars.PLAN_CSV_URL }}          # fliken Plan i Google-arket, publicerad som CSV (annars används plan.json)
         run: python app.py dashboard --no-open
 
       - name: Kryptera med ditt lösenord
