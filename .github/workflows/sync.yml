@@ -78,7 +78,8 @@ jobs:
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
         run: |
           if [ -z "$DASHBOARD_PASSWORD" ]; then echo "Secret DASHBOARD_PASSWORD saknas – publicerar inget." && exit 1; fi
-          npx --yes staticrypt@3 dashboard.html -p "$DASHBOARD_PASSWORD" --short --remember 30 \
+          # Fast salt (inte hemligt) gör att "Kom ihåg mig" fortsätter gälla efter varje ny synk
+          npx --yes staticrypt@3 dashboard.html -p "$DASHBOARD_PASSWORD" -s ea54b2d184ee27fec27ee37707aac63c --short --remember 30 \
             --template-title "Träningsdashboard" --template-instructions "Skriv ditt lösenord" \
             --template-button "Öppna" --template-placeholder "Lösenord" --template-remember "Kom ihåg mig i 30 dagar" \
             --template-error "Fel lösenord" -d site
