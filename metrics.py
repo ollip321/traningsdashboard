@@ -182,6 +182,7 @@ def activity_rows(raw, days, cfg):
     acts = []
     observed_max = max([a.get("maxHR") or 0 for a in raw.get("garmin_activities", [])] + [0])
     max_hr = cfg.get("max_hr") or (observed_max if observed_max > 150 else 195)
+    fitbit_hr = {x["activityId"]: x for x in raw.get("gh_act_hr", [])}
     for a in raw.get("garmin_activities", []):
         if not a.get("startTimeLocal"):
             continue
@@ -189,12 +190,17 @@ def activity_rows(raw, days, cfg):
         typ = (a.get("activityType") or {}).get("typeKey", "other")
         rest = (days.get(day) or {}).get("rhr") or cfg.get("rest_hr") or 55
         dur = (a.get("movingDuration") or a.get("duration") or 0) / 60
-        t = trimp(dur, a.get("averageHR"), rest, max_hr, cfg.get("sex", "male"))
+        avg_hr, hr_src = a.get("averageHR"), "garmin"
+        if not avg_hr and a.get("activityId") in fitbit_hr:
+            avg_hr, hr_src = fitbit_hr[a["activityId"]]["avg"], "fitbit"
+        t = trimp(dur, avg_hr, rest, max_hr, cfg.get("sex", "male"))
+        if not avg_hr:
+            hr_src = None
         acts.append({
             "id": a.get("activityId"), "date": day, "name": a.get("activityName") or typ,
             "type": typ, "run": typ in RUN_TYPES,
             "km": round((a.get("distance") or 0) / 1000, 2), "min": round(dur, 1),
-            "avg_hr": a.get("averageHR"), "trimp": round(t, 1) if t else None,
+            "avg_hr": avg_hr, "hr_src": hr_src, "trimp": round(t, 1) if t else None,
             "garmin_load": a.get("activityTrainingLoad"),
             "aerobic_te": a.get("aerobicTrainingEffect"),
             "pace": (dur / ((a.get("distance") or 0) / 1000)) if a.get("distance") else None,

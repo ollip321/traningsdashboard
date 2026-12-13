@@ -51,6 +51,7 @@ KEYS = {
     "gh_resp": lambda x: _gkey(x, "dailyRespiratoryRate"),
     "gh_temp": lambda x: _gkey(x, "dailySleepTemperatureDerivations"),
     "gh_sleep_hr": lambda x: x.get("name"),
+    "gh_act_hr": lambda x: x.get("activityId"),
     "gh_sleep": lambda x: x.get("name") or (x.get("sleep") or {}).get("interval", {}).get("startTime"),
 }
 
@@ -128,6 +129,7 @@ def sync(days):
         merge(raw, "gh_resp", step("andningsfrekvens", lambda: h.daily_respiratory_rate(start, end)))
         merge(raw, "gh_temp", step("hudtemperatur", lambda: h.sleep_temperature(start, end)))
         merge(raw, "gh_sleep_hr", step("sömnpuls", lambda: sleep_heart_rates(h, raw)))
+        merge(raw, "gh_act_hr", step("pass-puls från Fitbit", lambda: activity_heart_rates(h, raw)))
     else:
         print("Google Health: inget client_id i config.json – hoppar över")
 
@@ -159,6 +161,28 @@ def sleep_heart_rates(h, raw, max_nights=120):
                     "endUtcOffset": iv.get("endUtcOffset", "0s"), "n": len(bpm),
                     "avg": round(sum(bpm) / len(bpm), 1),
                     "low": bpm[max(0, int(len(bpm) * 0.05) - 1)]})  # 5:e percentilen, robust mot enstaka dippar
+    return out
+
+
+def activity_heart_rates(h, raw, max_days=45):
+    """Puls från Fitbit under Garmin-pass som saknar egen puls (klockan mätte ingen puls)."""
+    done = {x["activityId"] for x in raw.get("gh_act_hr", [])}
+    cutoff = (date.today() - timedelta(days=max_days)).isoformat()
+    out = []
+    for a in raw.get("garmin_activities", []):
+        aid, start = a.get("activityId"), a.get("startTimeGMT")
+        if a.get("averageHR") or not aid or aid in done or not start or start[:10] < cutoff:
+            continue
+        t0 = datetime.strptime(start[:19], "%Y-%m-%d %H:%M:%S")
+        t1 = t0 + timedelta(seconds=a.get("duration") or 0)
+        iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
+        pts = h.heart_rate(iso(t0), iso(t1))
+        bpm = sorted(float(x["heartRate"]["beatsPerMinute"]) for x in pts
+                     if (x.get("heartRate") or {}).get("beatsPerMinute"))
+        if len(bpm) < 5:
+            continue  # försök igen nästa synk (Fitbit kan synka senare)
+        out.append({"activityId": aid, "n": len(bpm), "avg": round(sum(bpm) / len(bpm), 1),
+                    "max": bpm[-1]})
     return out
 
 

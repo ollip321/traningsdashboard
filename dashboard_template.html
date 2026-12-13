@@ -444,7 +444,7 @@ document.querySelectorAll("[data-info]").forEach(el => {
     const generic = /^(.*) (Löpning|Running|Löpband|Treadmill Running)$/i.exec(r.name || "");
     const label = r.run ? ({ "--t-lang": "Långpass", "--t-tempo": "Snabbt pass", "--t-lugn": "Lugn löpning" })[col] : r.name;
     li.querySelector(".nm").textContent = generic ? label + (/band|treadmill/i.test(r.name) ? " · löpband" : " · " + generic[1]) : r.name;
-    li.querySelector(".mt").textContent = [new Date(r.date + "T12:00:00").toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" }), fmtMin(Math.round(r.min)), r.avg_hr ? `♥ ${r.avg_hr}` : null, r.trimp ? `TRIMP ${nf(r.trimp)}` : null].filter(Boolean).join(" · ");
+    li.querySelector(".mt").textContent = [new Date(r.date + "T12:00:00").toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" }), fmtMin(Math.round(r.min)), r.avg_hr ? `♥ ${Math.round(r.avg_hr)}${r.hr_src === "fitbit" ? " (Fitbit)" : ""}` : (r.run ? "ingen puls" : null), r.trimp ? `TRIMP ${nf(r.trimp)}` : null].filter(Boolean).join(" · ");
     li.querySelector(".hrz i").style.width = r.avg_hr ? Math.min(100, 100 * r.avg_hr / maxHr) + "%" : "0";
     li.querySelector(".hrz").title = r.avg_hr ? `Snittpuls ${Math.round(100 * r.avg_hr / maxHr)} % av maxpuls` : "";
     li.querySelector(".rt span").textContent = r.km ? nf(r.km, 1) + " km" : fmtMin(Math.round(r.min));
